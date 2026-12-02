@@ -8,3 +8,6 @@ data/maps/
 .depth-model/
 data/depth_evaluation/
 data/depth_comparison/
+
+# 대용량 프로젝트 압축본
+Project.zip

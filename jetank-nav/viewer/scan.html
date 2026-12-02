@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JETANK 스캔</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --text: #1c2024; --muted: #636b74; --line: #dde1e6;
+    --free: #ffffff; --unknown: #c9ced6; --occ: #23272c; --truthwall: #e11d48;
+    --gridminor: rgba(0,0,0,.06); --gridmajor: rgba(0,0,0,.16);
+    --accent: #2563eb; --danger: #dc2626; --ok: #15803d; --warn: #b45309;
+    --plan: #16a34a; --truth: #64748b; --trail: rgba(37,99,235,.35); --real: #fecaca;
+    --s-front: #f97316; --s-back: #8b5cf6; --s-left: #0891b2; --s-right: #db2777;
+    --hover: rgba(37,99,235,.25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101215; --panel: #1a1d21; --text: #e6e8eb; --muted: #9aa3ad; --line: #2c3137;
+      --free: #2a2f35; --unknown: #15181b; --occ: #cbd2da; --truthwall: #fb7185;
+      --gridminor: rgba(255,255,255,.05); --gridmajor: rgba(255,255,255,.14);
+      --accent: #60a5fa; --danger: #f87171; --ok: #4ade80; --warn: #fbbf24;
+      --plan: #4ade80; --truth: #94a3b8; --trail: rgba(96,165,250,.35); --real: #5c2a2a;
+      --s-front: #fb923c; --s-back: #a78bfa; --s-left: #22d3ee; --s-right: #f472b6;
+      --hover: rgba(96,165,250,.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 16px; max-width: 1180px; margin: 0 auto; align-items: flex-start; }
+  #stage { flex: 1 1 480px; min-width: 0; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; background: var(--unknown); border: 1px solid var(--line);
+           border-radius: 8px; touch-action: manipulation; }
+  canvas[data-click="1"] { cursor: crosshair; }
+  #hoverInfo { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+  aside { flex: 1 1 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 18px 0 8px; color: var(--muted); font-weight: 600; }
+  #phase { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 13px;
+           border: 1px solid currentColor; margin: 4px 0 10px; }
+  #phase[data-p="scan"] { color: var(--warn); }
+  #phase[data-p="nav"] { color: var(--ok); }
+  #phase[data-p="wait"] { color: var(--muted); }
+  #hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #state { font-weight: 600; }
+  #state[data-kind="ok"] { color: var(--ok); } #state[data-kind="bad"] { color: var(--danger); }
+  #state[data-kind="warn"] { color: var(--warn); }
+  #conn[data-on="1"] { color: var(--ok); } #conn[data-on="0"] { color: var(--danger); }
+  .sonars { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .sonar { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; border-left: 4px solid var(--c); }
+  .sonar b { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .sonar span { font-size: 16px; font-variant-numeric: tabular-nums; }
+  label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  input[type=range] { flex: 1; }
+  button { width: 100%; margin-top: 12px; padding: 10px; font: inherit; color: var(--text); background: transparent;
+           border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  button:hover { border-color: var(--danger); color: var(--danger); }
+  ul { list-style: none; padding: 0; margin: 0; color: var(--muted); font-size: 13px; columns: 2; }
+  li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px;
+               background: var(--c); border: 1px solid var(--line); vertical-align: -1px; }
+  #error { color: var(--danger); min-height: 1.5em; margin: 8px 0 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="stage">
+    <canvas id="map" width="900" height="900" aria-label="스캔 중인 격자 지도. 주행 모드에서 클릭하면 목적지를 정해요."></canvas>
+    <div id="hoverInfo"></div>
+  </div>
+  <aside>
+    <h1>JETANK 초음파 4방향 스캔</h1>
+    <span id="phase" data-p="wait">연결 대기</span>
+    <p id="hint">시뮬레이터에 연결하면 스캔이 시작돼요.</p>
+
+    <h2>스캔 진행</h2>
+    <div class="bar"><i id="progress"></i></div>
+    <dl>
+      <dt>정거장</dt><dd id="station">-</dd>
+      <dt>반영한 측정</dt><dd id="readings">-</dd>
+      <dt>밝혀진 격자</dt><dd id="coverage">-</dd>
+      <dt>격자</dt><dd id="gridInfo">-</dd>
+    </dl>
+
+    <h2>초음파 센서 (m)</h2>
+    <div class="sonars" id="sonars"></div>
+
+    <h2>주행</h2>
+    <dl>
+      <dt>연결</dt><dd id="conn" data-on="0">연결 중</dd>
+      <dt>상태</dt><dd id="state">-</dd>
+      <dt>사유</dt><dd id="reason">-</dd>
+      <dt>추정 위치</dt><dd id="pose">-</dd>
+      <dt>목적지</dt><dd id="goal">-</dd>
+      <dt>경로 길이</dt><dd id="pathLen">-</dd>
+      <dt>충돌</dt><dd id="hits">-</dd>
+      <dt>시뮬 시간</dt><dd id="time">-</dd>
+    </dl>
+    <button id="cancel" type="button">정지 및 목적지 취소</button>
+    <p id="error" role="status"></p>
+
+    <h2>보기</h2>
+    <label>속도 <input id="speed" type="range" min="0.5" max="20" step="0.5" value="4"> <span id="speedVal">4×</span></label>
+    <label><input id="showGrid" type="checkbox" checked> 격자선</label>
+    <label><input id="showInflate" type="checkbox"> 계획용 여유 공간(로봇 반경) 표시</label>
+    <label><input id="showTruth" type="checkbox"> 실제 벽 윤곽 겹쳐 보기</label>
+    <label><input id="showTrail" type="checkbox" checked> 지나온 길과 정거장</label>
+
+    <h2>범례</h2>
+    <ul>
+      <li style="--c:var(--free)">빈 칸</li>
+      <li style="--c:var(--occ)">장애물 칸</li>
+      <li style="--c:var(--unknown)">미확인 칸(막힘 취급)</li>
+      <li style="--c:var(--plan)">A* 경로와 목적지</li>
+      <li style="--c:var(--accent)">로봇(추정)</li>
+      <li style="--c:var(--truth)">로봇(실제)</li>
+      <li style="--c:var(--s-front)">전방 센서</li>
+      <li style="--c:var(--s-back)">후방 센서</li>
+      <li style="--c:var(--s-left)">좌측 센서</li>
+      <li style="--c:var(--s-right)">우측 센서</li>
+    </ul>
+  </aside>
+</main>
+<script>
+"use strict";
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const STATE_KIND = { ARRIVED: "ok", FAILED: "bad", OBSTACLE_STOP: "warn", OBSTACLE_SWEEP: "warn",
+                     RELOCALIZE: "warn", BACKUP: "warn" };
+const SONAR_LABEL = { front: "전방", back: "후방", left: "좌측", right: "우측" };
+const REASON = { goal_blocked: "목적지가 막혔거나 미확인 칸", no_path: "갈 수 있는 경로 없음",
+                 localization_lost: "위치 추정 실패", too_many_replans: "재계획 한도 초과", timeout: "시간 초과" };
+const MAX_RANGE = 2.5, BEAM_HALF = 7.5 * Math.PI / 180, ROBOT_R = 0.12 + 0.05;
+let map = null, status = null, socket = null, hover = null;
+const layer = document.createElement("canvas");
+const lctx = layer.getContext("2d");
+let truthWalls = null;
+
+function scale() { return canvas.width / Math.max(map.width, map.height) / map.resolution_m; }
+function toPixel(x, y) {
+  return [(x - map.origin_xy_m[0]) * scale(), canvas.height - (y - map.origin_xy_m[1]) * scale()];
+}
+function toMap(px, py) {
+  return [px / scale() + map.origin_xy_m[0], (canvas.height - py) / scale() + map.origin_xy_m[1]];
+}
+function cellOf(x, y) {
+  return [Math.floor((x - map.origin_xy_m[0]) / map.resolution_m),
+          Math.floor((y - map.origin_xy_m[1]) / map.resolution_m)];
+}
+function rgb(color) {
+  lctx.fillStyle = color; const c = lctx.fillStyle;
+  if (c.startsWith("#")) return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  return c.match(/[\d.]+/g).slice(0, 3).map(Number);
+}
+
+// One pixel per cell, scaled up without smoothing, so every grid cell is a crisp square.
+function paintCells() {
+  const w = map.width, h = map.height;
+  layer.width = w; layer.height = h;
+  const img = lctx.createImageData(w, h);
+  const cells = status && status.scan ? status.scan.cells : null;
+  const colors = [rgb(css("--free")), rgb(css("--occ")), rgb(css("--unknown"))];
+  const inflate = $("showInflate").checked && cells ? inflated(cells) : null;
+  const hl = rgb(css("--warn"));
+  for (let cy = 0; cy < h; cy++) {
+    for (let cx = 0; cx < w; cx++) {
+      const i = cy * w + cx;
+      let c = colors[cells ? +cells[i] : 2];
+      if (inflate && inflate[i] && cells[i] === "0") c = c.map((v, k) => Math.round(v * 0.6 + hl[k] * 0.4));
+      const o = ((h - 1 - cy) * w + cx) * 4;
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+    }
+  }
+  lctx.putImageData(img, 0, 0);
+}
+
+function inflated(cells) {
+  const w = map.width, h = map.height, r = Math.ceil(ROBOT_R / map.resolution_m), out = new Uint8Array(w * h);
+  const disk = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) disk.push([dx, dy]);
+  for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+    if (cells[cy * w + cx] === "0") continue;
+    for (const [dx, dy] of disk) {
+      const x = cx + dx, y = cy + dy;
+      if (x >= 0 && y >= 0 && x < w && y < h) out[y * w + x] = 1;
+    }
+  }
+  return out;
+}
+
+function buildTruthWalls() {
+  truthWalls = new Uint8Array(map.width * map.height);
+  for (const [cx, cy, n] of map.occupied_runs) for (let k = 0; k < n; k++) truthWalls[cy * map.width + cx + k] = 1;
+}
+
+function drawGrid() {
+  const res = map.resolution_m * scale();
+  const major = Math.round(0.5 / map.resolution_m);
+  for (const [every, color] of [[1, css("--gridminor")], [major, css("--gridmajor")]]) {
+    if (every === 1 && res < 4) continue;
+    ctx.beginPath();
+    for (let c = 0; c <= map.width; c += every) { const x = Math.round(c * res) + .5; ctx.moveTo(x, 0); ctx.lineTo(x, map.height * res); }
+    for (let r = 0; r <= map.height; r += every) { const y = Math.round(canvas.height - r * res) + .5; ctx.moveTo(0, y); ctx.lineTo(map.width * res, y); }
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
+function drawTruthOutline() {
+  const res = map.resolution_m * scale(), w = map.width;
+  ctx.strokeStyle = css("--truthwall"); ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let cy = 0; cy < map.height; cy++) for (let cx = 0; cx < w; cx++) {
+    if (!truthWalls[cy * w + cx]) continue;
+    const x = cx * res, y = canvas.height - (cy + 1) * res;
+    const empty = (a, b) => a < 0 || b < 0 || a >= w || b >= map.height ? false : !truthWalls[b * w + a];
+    if (empty(cx - 1, cy)) { ctx.moveTo(x, y); ctx.lineTo(x, y + res); }
+    if (empty(cx + 1, cy)) { ctx.moveTo(x + res, y); ctx.lineTo(x + res, y + res); }
+    if (empty(cx, cy + 1)) { ctx.moveTo(x, y); ctx.lineTo(x + res, y); }
+    if (empty(cx, cy - 1)) { ctx.moveTo(x, y + res); ctx.lineTo(x + res, y + res); }
+  }
+  ctx.stroke();
+}
+
+function disk(x, y, r, color, filled, width = 2) {
+  const [px, py] = toPixel(x, y);
+  ctx.beginPath(); ctx.arc(px, py, r * scale(), 0, 2 * Math.PI);
+  if (filled) { ctx.fillStyle = color; ctx.fill(); } else { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); }
+}
+
+function robot(pose, color, filled) {
+  const [px, py] = toPixel(pose.x, pose.y);
+  const s = scale(), L = 0.1 * s, W = 0.08 * s;
+  ctx.save(); ctx.translate(px, py); ctx.rotate(-pose.yaw);
+  ctx.beginPath(); ctx.rect(-L, -W, 2 * L, 2 * W);
+  if (filled) { ctx.fillStyle = color; ctx.globalAlpha = .85; ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(L * 0.2, 0); ctx.lineTo(L * 1.5, 0);
+  ctx.strokeStyle = filled ? css("--panel") : color; ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
+}
+
+function sonarBeams(pose, sonars) {
+  for (const s of sonars) {
+    const facing = pose.yaw + s.angle;
+    const ox = pose.x + s.offset * Math.cos(facing), oy = pose.y + s.offset * Math.sin(facing);
+    const hit = s.d !== null && s.d <= MAX_RANGE;
+    const len = hit ? s.d : MAX_RANGE;
+    const [px, py] = toPixel(ox, oy), r = len * scale();
+    const color = css("--s-" + s.name) || css("--accent");
+    ctx.beginPath(); ctx.moveTo(px, py);
+    ctx.arc(px, py, r, -facing - BEAM_HALF, -facing + BEAM_HALF);
+    ctx.closePath();
+    ctx.globalAlpha = hit ? .22 : .08; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.setLineDash(hit ? [] : [4, 4]);
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+    if (hit) {
+      ctx.beginPath(); ctx.arc(px, py, r, -facing - BEAM_HALF, -facing + BEAM_HALF);
+      ctx.lineWidth = 3; ctx.stroke();
+    }
+  }
+}
+
+function polyline(points, color, width, dash) {
+  if (points.length < 2) return;
+  ctx.beginPath();
+  points.forEach(([x, y], i) => { const [px, py] = toPixel(x, y); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+  ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); ctx.setLineDash([]);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!map) return;
+  paintCells();
+  ctx.imageSmoothingEnabled = false;
+  const size = Math.max(map.width, map.height);
+  ctx.drawImage(layer, 0, canvas.height - map.height * canvas.height / size, map.width * canvas.width / size, map.height * canvas.height / size);
+  if ($("showGrid").checked) drawGrid();
+  if ($("showTruth").checked && truthWalls) drawTruthOutline();
+  if (hover) {
+    const res = map.resolution_m * scale();
+    ctx.fillStyle = css("--hover"); ctx.fillRect(hover[0] * res, canvas.height - (hover[1] + 1) * res, res, res);
+  }
+  if (!status) return;
+  const truth = status.truth;
+  if ($("showTrail").checked) {
+    polyline(status.trail || [], css("--trail"), 2);
+    (status.stations || []).forEach(([x, y], i) => {
+      const done = status.scan && i < status.scan.station;
+      disk(x, y, 0.05, css("--muted"), done, 1.5);
+    });
+  }
+  if (truth) for (const o of truth.obstacles) disk(o.x, o.y, o.r, css("--real"), false, 1);
+  for (const o of status.obstacles) disk(o.x, o.y, o.r, css("--danger"), false);
+  polyline(status.path, css("--plan"), 3);
+  for (const p of status.path.slice(1, -1)) disk(p[0], p[1], 0.03, css("--plan"), true);
+  if (status.goal) { disk(status.goal[0], status.goal[1], 0.1, css("--plan"), false, 3); disk(status.goal[0], status.goal[1], 0.03, css("--plan"), true); }
+  if (truth && status.sonars) sonarBeams(truth.pose, status.sonars);
+  if (truth) robot(truth.pose, css("--truth"), false);
+  if (status.pose) robot(status.pose, css("--accent"), true);
+}
+
+function showStatus() {
+  const s = status;
+  const phase = s.phase || "nav";
+  $("phase").dataset.p = phase;
+  $("phase").textContent = { wait: "대기", scan: "스캔 중", nav: "주행 모드" }[phase];
+  $("hint").textContent = phase === "scan"
+    ? "정거장마다 제자리에서 90°씩 돌며 4방향 초음파로 주변을 재고 있어요. 끝나면 이 격자 지도만으로 주행해요."
+    : "격자 위를 클릭해 목적지를 정하면 A*로 경로를 계산해 이동해요. 회색(미확인) 칸은 막힌 칸으로 취급해요.";
+  canvas.dataset.click = phase === "nav" ? "1" : "0";
+  if (s.scan) {
+    const total = s.scan.stations || 0, done = phase === "nav" ? total : Math.max(0, s.scan.station - 1);
+    $("progress").style.width = total ? (100 * done / total) + "%" : "0";
+    $("station").textContent = phase === "nav" ? `완료 (${total}곳)` : `${s.scan.station} / ${total}`;
+    $("readings").textContent = s.scan.readings.toLocaleString();
+    let known = 0, occ = 0;
+    for (const ch of s.scan.cells) { if (ch !== "2") known++; if (ch === "1") occ++; }
+    $("coverage").textContent = `${(100 * known / s.scan.cells.length).toFixed(1)}%  (장애물 ${occ}칸)`;
+  }
+  const box = $("sonars");
+  if (s.sonars) {
+    if (box.children.length !== s.sonars.length) {
+      box.innerHTML = s.sonars.map(o => `<div class="sonar" style="--c:var(--s-${o.name})"><b>${SONAR_LABEL[o.name] || o.name}</b><span id="sn-${o.name}">-</span></div>`).join("");
+    }
+    for (const o of s.sonars) $("sn-" + o.name).textContent = o.d === null ? "에코 없음" : o.d.toFixed(2);
+  }
+  $("state").textContent = s.state; $("state").dataset.kind = STATE_KIND[s.state] || "";
+  $("reason").textContent = s.reason ? (REASON[s.reason] || s.reason) : "-";
+  $("pose").textContent = s.pose ? `${s.pose.x.toFixed(2)}, ${s.pose.y.toFixed(2)} m / ${(s.pose.yaw * 180 / Math.PI).toFixed(0)}°` : "-";
+  $("goal").textContent = s.goal ? `${s.goal[0].toFixed(2)}, ${s.goal[1].toFixed(2)} m` : "-";
+  let len = 0;
+  for (let i = 1; i < s.path.length; i++) len += Math.hypot(s.path[i][0] - s.path[i - 1][0], s.path[i][1] - s.path[i - 1][1]);
+  $("pathLen").textContent = s.path.length > 1 ? `${len.toFixed(2)} m, 꺾는 점 ${s.path.length - 2}개` : "-";
+  $("hits").textContent = s.truth ? s.truth.collisions : "-";
+  $("time").textContent = `${s.t.toFixed(1)} s`;
+}
+
+function showHover() {
+  if (!hover || !map) { $("hoverInfo").textContent = ""; return; }
+  const [cx, cy] = hover;
+  const x = map.origin_xy_m[0] + (cx + .5) * map.resolution_m, y = map.origin_xy_m[1] + (cy + .5) * map.resolution_m;
+  let state = "-";
+  if (status && status.scan) state = ["빈 칸", "장애물", "미확인"][+status.scan.cells[cy * map.width + cx]];
+  $("hoverInfo").textContent = `칸 (${cx}, ${cy})  ·  ${x.toFixed(2)}, ${y.toFixed(2)} m  ·  ${state}`;
+}
+
+function send(message) {
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  else $("error").textContent = "연결되어 있지 않아 명령을 보내지 못했어요.";
+}
+
+let pending = false;
+function redraw() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/`);
+  socket.onopen = () => { $("conn").textContent = "연결됨"; $("conn").dataset.on = "1"; $("error").textContent = ""; };
+  socket.onmessage = event => {
+    const m = JSON.parse(event.data);
+    if (m.type === "map") {
+      map = m; buildTruthWalls();
+      $("gridInfo").textContent = `${m.width} × ${m.height}칸, 한 칸 ${(m.resolution_m * 100).toFixed(0)} cm`;
+    } else if (m.type === "status") { status = m; showStatus(); showHover(); }
+    else if (m.type === "error") { $("error").textContent = m.message; return; }
+    redraw();
+  };
+  socket.onclose = () => { $("conn").textContent = "끊김, 다시 연결 중"; $("conn").dataset.on = "0"; setTimeout(connect, 2000); };
+}
+
+function eventToMap(event) {
+  const box = canvas.getBoundingClientRect();
+  return toMap((event.clientX - box.left) * canvas.width / box.width, (event.clientY - box.top) * canvas.height / box.height);
+}
+canvas.addEventListener("mousemove", event => {
+  if (!map) return;
+  const [cx, cy] = cellOf(...eventToMap(event));
+  hover = cx >= 0 && cy >= 0 && cx < map.width && cy < map.height ? [cx, cy] : null;
+  showHover(); redraw();
+});
+canvas.addEventListener("mouseleave", () => { hover = null; showHover(); redraw(); });
+canvas.addEventListener("click", event => {
+  if (!map || !status) return;
+  if (status.phase === "scan") { $("error").textContent = "스캔이 끝난 뒤에 목적지를 정할 수 있어요."; return; }
+  const [cx, cy] = cellOf(...eventToMap(event));
+  // Aim for the centre of the clicked cell.
+  const x = map.origin_xy_m[0] + (cx + .5) * map.resolution_m, y = map.origin_xy_m[1] + (cy + .5) * map.resolution_m;
+  $("error").textContent = "";
+  send({ type: "goal", x, y });
+});
+$("cancel").addEventListener("click", () => send({ type: "cancel" }));
+$("speed").addEventListener("input", () => {
+  const v = +$("speed").value; $("speedVal").textContent = v + "×"; send({ type: "speed", value: v });
+});
+for (const id of ["showGrid", "showInflate", "showTruth", "showTrail"]) $(id).addEventListener("change", redraw);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+connect();
+</script>
+</body>
+</html>

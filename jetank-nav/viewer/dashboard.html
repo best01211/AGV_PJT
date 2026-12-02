@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JETANK 관제 대시보드</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --line: #dde2ea; --text: #16202e; --muted: #667487;
+  --accent: #2563eb; --ok: #15803d; --warn: #b45309; --bad: #dc2626;
+  --map-bg: #eef1f6; --map-free: #ffffff; --map-occ: #1f2937; --map-unk: #cbd2dc;
+  --grid: rgba(100,116,139,.22); --plan: #16a34a; --trail: rgba(37,99,235,.38);
+  --truth: #64748b; --real-obs: rgba(220,38,38,.35); --obs: #ea580c;
+  --s-front: #2563eb; --s-back: #9333ea; --s-left: #d97706; --s-right: #0d9488;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e131b; --panel: #161d28; --line: #263041; --text: #e6ebf2; --muted: #8b98ab;
+    --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+    --map-bg: #0b1017; --map-free: #1b2431; --map-occ: #e2e8f0; --map-unk: #2c3646;
+    --grid: rgba(148,163,184,.18); --plan: #4ade80; --trail: rgba(96,165,250,.42);
+    --truth: #94a3b8; --real-obs: rgba(248,113,113,.4); --obs: #fb923c;
+    --s-front: #60a5fa; --s-back: #c084fc; --s-left: #fbbf24; --s-right: #2dd4bf;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", "Malgun Gothic", sans-serif; display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.stop { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 700; padding: 10px 14px; }
+input[type=text], input[type=number] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; letter-spacing: .2px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.badge[data-k=ok] { color: var(--ok); } .badge[data-k=ok] .dot { background: var(--ok); }
+.badge[data-k=warn] { color: var(--warn); } .badge[data-k=warn] .dot { background: var(--warn); }
+.badge[data-k=bad] { color: var(--bad); } .badge[data-k=bad] .dot { background: var(--bad); }
+.badge[data-k=muted] { color: var(--muted); }
+.spacer { flex: 1; }
+#realBanner { display: none; background: var(--bad); color: #fff; text-align: center; font-weight: 700; padding: 4px; font-size: 13px; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; padding: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.card h2 { font-size: 12px; margin: 0 0 8px; color: var(--muted); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+#mapCard { display: flex; flex-direction: column; min-height: 420px; padding: 0; overflow: hidden; }
+#mapBar { display: flex; gap: 14px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: 13px; }
+#mapBar label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); cursor: pointer; }
+#mapWrap { position: relative; flex: 1; min-height: 0; background: var(--map-bg); }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#map[data-click="1"] { cursor: crosshair; }
+#hover { position: absolute; left: 10px; bottom: 8px; font: 12px ui-monospace, Consolas, monospace; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+#empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 24px; }
+aside { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
+.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.kpi { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.kpi small { display: block; color: var(--muted); font-size: 11px; }
+.kpi b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.kpi.wide { grid-column: 1 / -1; }
+#statePill { font-size: 17px; font-weight: 800; }
+#statePill[data-k=ok] { color: var(--ok); } #statePill[data-k=warn] { color: var(--warn); } #statePill[data-k=bad] { color: var(--bad); } #statePill[data-k=muted] { color: var(--muted); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row input[type=number] { width: 84px; }
+#timeline { width: 100%; height: 26px; display: block; border-radius: 6px; background: var(--bg); }
+.sonars { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.sonar { background: var(--bg); border-radius: 8px; padding: 6px 10px; border-left: 4px solid var(--c); }
+.sonar b { display: block; font-size: 12px; color: var(--muted); }
+.sonar span { font-variant-numeric: tabular-nums; font-weight: 700; }
+.bar { height: 5px; background: var(--line); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--c); width: 0; transition: width .15s; }
+.prog { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; margin: 4px 0 8px; }
+.prog i { display: block; height: 100%; background: var(--accent); width: 0; }
+#logCard { flex: 1; min-height: 180px; display: flex; flex-direction: column; }
+#log { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; font-size: 12.5px; max-height: 320px; }
+#log li { padding: 3px 0; border-bottom: 1px dashed var(--line); display: flex; gap: 8px; }
+#log time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+#log li[data-l=ok] span { color: var(--ok); } #log li[data-l=warn] span { color: var(--warn); } #log li[data-l=bad] span { color: var(--bad); }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(520px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog h3 { margin: 0 0 10px; }
+.target { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; margin: 8px 0; }
+.target.cur { outline: 2px solid var(--accent); border-radius: 10px; padding: 4px; }
+#toast { position: fixed; right: 16px; bottom: 16px; background: var(--bad); color: #fff; padding: 8px 14px; border-radius: 10px; display: none; max-width: 70vw; z-index: 5; }
+@media (max-width: 980px) { main { grid-template-columns: 1fr; } #mapCard { min-height: 62vh; } aside { overflow: visible; } }
+</style>
+</head>
+<body>
+<div id="realBanner">실제 로봇에 연결됨 — 목적지를 지정하면 로봇이 실제로 움직입니다. 비상 시 정지 버튼 또는 Esc</div>
+<header>
+  <h1>JETANK 관제 대시보드</h1>
+  <span class="badge" id="conn" data-k="bad"><i class="dot"></i><span id="connText">연결 끊김</span></span>
+  <span class="badge" id="src" data-k="muted">소스 —</span>
+  <span class="badge" id="phase" data-k="muted" hidden>—</span>
+  <span class="spacer"></span>
+  <span class="muted small" id="host"></span>
+  <button id="targetBtn">접속 대상 전환</button>
+</header>
+<main>
+  <section class="card" id="mapCard">
+    <div id="mapBar">
+      <label><input type="checkbox" id="tPath" checked>계획 경로</label>
+      <label><input type="checkbox" id="tTrail" checked>주행 궤적</label>
+      <label><input type="checkbox" id="tObs" checked>감지 장애물</label>
+      <label><input type="checkbox" id="tBeam" checked>초음파 빔</label>
+      <label id="lTruth"><input type="checkbox" id="tTruth" checked>시뮬 실제 위치(truth)</label>
+      <label id="lRef"><input type="checkbox" id="tRef">정답 지도 윤곽</label>
+      <label><input type="checkbox" id="tPred" checked>예상 이동(+5/10/15초)</label>
+      <span class="spacer"></span>
+      <span class="muted small" id="hint">지도를 눌러 목적지를 지정합니다</span>
+    </div>
+    <div id="mapWrap">
+      <canvas id="map" data-click="0"></canvas>
+      <div id="empty">서버에 연결하면 지도가 표시됩니다.<br>우측 상단 <b>접속 대상 전환</b>에서 주소를 지정하세요.</div>
+      <div id="hover"></div>
+    </div>
+  </section>
+  <aside>
+    <section class="card">
+      <h2>주행 상태</h2>
+      <div class="kpis">
+        <div class="kpi wide"><small>상태</small><b id="statePill" data-k="muted">—</b> <span class="muted small" id="reason"></span></div>
+        <div class="kpi"><small>현재 위치 (m)</small><b id="pose">—</b></div>
+        <div class="kpi"><small>방향</small><b id="yaw">—</b></div>
+        <div class="kpi"><small>목적지</small><b id="goal">—</b></div>
+        <div class="kpi"><small>남은 거리</small><b id="dist">—</b></div>
+        <div class="kpi" title="계획 경로를 방해 없이 따라간다고 가정한 값입니다. 새 장애물·재계획·위치 보정 시간은 반영되지 않습니다."><small>예상 도착까지 (방해 없을 때)</small><b id="eta">—</b></div>
+        <div class="kpi"><small>경로 길이(남은)</small><b id="plen">—</b></div>
+        <div class="kpi"><small>재계획</small><b id="replans">—</b></div>
+        <div class="kpi"><small>감지 장애물</small><b id="obsN">—</b></div>
+        <div class="kpi" id="kErr"><small>위치 오차(추정↔실제)</small><b id="poseErr">—</b></div>
+        <div class="kpi" id="kCol"><small>충돌(시뮬)</small><b id="collisions">—</b></div>
+      </div>
+      <canvas id="timeline" height="26" style="margin-top:10px"></canvas>
+      <div class="muted small">최근 2분 상태 전이</div>
+    </section>
+    <section class="card">
+      <h2>명령</h2>
+      <div class="row">
+        <button class="stop" id="cancel">■ 정지 (Esc)</button>
+        <span class="muted small">로봇을 멈추고 목적지를 지웁니다</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label>X <input type="number" id="gx" step="0.05" value="1.0"></label>
+        <label>Y <input type="number" id="gy" step="0.05" value="1.0"></label>
+        <button class="primary" id="go">이동</button>
+      </div>
+      <div class="row" id="speedRow" style="margin-top:10px" hidden>
+        <span class="muted small">시뮬 배속</span>
+        <input type="range" id="speed" min="0" max="5" step="1" value="3" style="flex:1">
+        <b id="speedVal">4×</b>
+      </div>
+    </section>
+    <section class="card" id="scanCard" hidden>
+      <h2>초음파 4방향 스캔</h2>
+      <div class="row small"><span>스테이션 <b id="station">—</b></span><span class="spacer"></span><span>측정 <b id="readings">—</b></span></div>
+      <div class="prog"><i id="stProg"></i></div>
+      <div class="small muted">지도 커버리지 <b id="coverage" style="color:var(--text)">—</b></div>
+      <div class="small muted">남은 스테이션 <b id="scanEta" style="color:var(--text)">—</b></div>
+      <div class="small muted" style="margin-bottom:8px">정답 지도 일치도 <b id="match" style="color:var(--text)">—</b></div>
+      <div class="sonars" id="sonars"></div>
+    </section>
+    <section class="card" id="logCard">
+      <h2>이벤트 로그 <span class="spacer"></span></h2>
+      <div class="row small" style="margin-bottom:6px"><button id="clearLog">지우기</button><button id="saveLog">CSV 저장</button><span class="muted" id="logN"></span></div>
+      <ul id="log"></ul>
+    </section>
+  </aside>
+</main>
+<dialog id="dlg">
+  <h3>접속 대상 전환</h3>
+  <p class="muted small" style="margin-top:0">서버가 같은 호스트의 페이지만 허용하므로, 전환하면 해당 서버가 제공하는 대시보드 페이지로 이동합니다. 대상 서버는 <code>--viewer viewer/dashboard.html</code> 로 실행되어 있어야 합니다.</p>
+  <div class="target" data-t="sim"><b>시뮬레이터</b><input type="text" id="aSim" placeholder="127.0.0.1:8765"><button data-go="sim">연결</button></div>
+  <div class="target" data-t="real"><b>실제 JETANK</b><input type="text" id="aReal" placeholder="Jetson IP 예) 192.168.0.42:8765"><button data-go="real">연결</button></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="dlgClose">닫기</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const STATES = {
+  IDLE: ["대기", "muted"], PLANNING: ["경로 계산", "warn"], ROTATE: ["제자리 회전", "ok"], DRIVE: ["주행", "ok"],
+  RELOCALIZE: ["위치 재탐색", "warn"], OBSTACLE_STOP: ["장애물 정지", "warn"], OBSTACLE_SWEEP: ["장애물 탐색", "warn"],
+  BACKUP: ["후진", "warn"], ARRIVED: ["도착", "ok"], FAILED: ["실패", "bad"]
+};
+const REASONS = { goal_blocked: "목적지가 막혀 있음", no_path: "경로 없음", localization_lost: "위치 추정 상실", too_many_replans: "재계획 횟수 초과", timeout: "시간 초과" };
+const STATE_COLOR = { ok: "#16a34a", warn: "#d97706", bad: "#dc2626", muted: "#94a3b8" };
+const SONAR_LABEL = { front: "전방", back: "후방", left: "좌측", right: "우측" };
+const SPEEDS = [0.5, 1, 2, 4, 8, 16];
+const MAX_RANGE = 2.5;
+// 예상 이동 계산용 근사값 (config/robot.json: cruise 0.12, approach 0.08 / 0.2m, 회전은 0.3~0.8 rad/s의 중간값)
+const MOTION = { cruise: 0.12, approach: 0.08, approachDist: 0.2, rot: 0.5 };
+const HORIZONS = [5, 10, 15];
+
+/* 계획 경로를 따라 '회전 → 직진'을 반복한다고 보고 시간표를 만든다. 장애물·재계획·위치 보정은 반영하지 못하는 단순 예측. */
+function predict(path, pose) {
+  if (!path || path.length < 2 || !pose) return null;
+  const segs = []; let t = 0, heading = pose.yaw, done = 0;
+  const total = path.reduce((a, p, i) => i ? a + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : 0, 0);
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < 1e-6) continue;
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const turn = Math.abs(Math.atan2(Math.sin(ang - heading), Math.cos(ang - heading))) / MOTION.rot;
+    if (turn > 0.05) { segs.push({ t0: t, t1: t + turn, a, b: a, d: 0, turn: true, yaw0: heading, yaw1: ang }); t += turn; }
+    heading = ang;
+    const slow = Math.min(d, Math.max(0, MOTION.approachDist - (total - done - d))), fast = d - slow;
+    const tf = fast / MOTION.cruise, ts = slow / MOTION.approach;
+    segs.push({ t0: t, t1: t + tf + ts, a, b, d, fast, tf, turn: false, yaw0: ang, yaw1: ang });
+    t += tf + ts; done += d;
+  }
+  return segs.length ? { segs, total, eta: t } : null;
+}
+function posAt(P, t) {
+  const last = P.segs[P.segs.length - 1];
+  if (t >= P.eta) return { x: last.b[0], y: last.b[1], yaw: last.yaw1 };
+  for (const g of P.segs) {
+    if (t > g.t1) continue;
+    const l = t - g.t0;
+    if (g.turn) { const f = (g.t1 - g.t0) ? l / (g.t1 - g.t0) : 1; const dy = Math.atan2(Math.sin(g.yaw1 - g.yaw0), Math.cos(g.yaw1 - g.yaw0)); return { x: g.a[0], y: g.a[1], yaw: g.yaw0 + dy * f }; }
+    const dist = l <= g.tf ? l * MOTION.cruise : g.fast + (l - g.tf) * MOTION.approach, f = Math.min(1, dist / g.d);
+    return { x: g.a[0] + (g.b[0] - g.a[0]) * f, y: g.a[1] + (g.b[1] - g.a[1]) * f, yaw: g.yaw1 };
+  }
+  return { x: last.b[0], y: last.b[1], yaw: last.yaw1 };
+}
+function dilate(a, W, H, r) {
+  const o = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (a[y * W + x])
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < W && ny < H) o[ny * W + nx] = 1; }
+  return o;
+}
+const fmtDur = s => { s = Math.round(s); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
+let pred = null, truthOcc = null, stationWalls = [], lastStation = -1;
+
+let socket = null, retry = null, map = null, status = null, prev = null, lastRx = 0, connected = false;
+let layers = { runs: null, cells: null, cellsKey: "", themeKey: "" };
+let view = { s: 1, ox: 0, oy: 0, w: 0, h: 0 };
+let hoverW = null, dirty = true;
+const timeline = [];            // {wall, state}
+const logRows = [];             // {time, level, text}
+let curTarget = "";
+
+/* ---------- 저장소 ---------- */
+function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; } }
+
+/* ---------- 로그 ---------- */
+function log(level, text) {
+  const t = new Date();
+  const hh = t.toTimeString().slice(0, 8);
+  logRows.unshift({ time: hh, level, text });
+  if (logRows.length > 300) logRows.pop();
+  const li = document.createElement("li");
+  li.dataset.l = level;
+  li.innerHTML = `<time>${hh}</time><span></span>`;
+  li.lastChild.textContent = text;
+  $("log").prepend(li);
+  while ($("log").children.length > 300) $("log").lastChild.remove();
+  $("logN").textContent = logRows.length + "건";
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 4000); }
+
+/* ---------- 연결 ---------- */
+function setConn(kind, text) { $("conn").dataset.k = kind; $("connText").textContent = text; }
+function connect() {
+  clearTimeout(retry);
+  if (!location.host) { setConn("bad", "서버 미지정"); $("dlg").showModal(); return; }
+  curTarget = location.host;
+  $("host").textContent = curTarget;
+  setConn("warn", "연결 중…");
+  try { socket = new WebSocket("ws://" + location.host + "/"); } catch (e) { scheduleRetry(); return; }
+  socket.onopen = () => { connected = true; lastRx = Date.now(); setConn("ok", "연결됨"); log("ok", "서버에 연결됨 " + curTarget); };
+  socket.onclose = () => {
+    if (connected) log("bad", "연결이 끊어졌습니다 (로봇은 현재 목표를 마저 수행합니다)");
+    connected = false; setConn("bad", "연결 끊김 · 재시도 중"); updateButtons(); scheduleRetry();
+  };
+  socket.onerror = () => {};
+  socket.onmessage = ev => {
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    lastRx = Date.now();
+    if (msg.type === "map") onMap(msg);
+    else if (msg.type === "status") onStatus(msg);
+    else if (msg.type === "error") { toast("서버 거부: " + msg.message); log("bad", "서버가 명령을 거부: " + msg.message); }
+  };
+}
+function scheduleRetry() { clearTimeout(retry); retry = setTimeout(connect, 2000); }
+function send(m) { if (socket && socket.readyState === 1) { socket.send(JSON.stringify(m)); return true; } toast("서버에 연결되어 있지 않습니다"); return false; }
+
+setInterval(() => {
+  if (!connected) return;
+  const stale = Date.now() - lastRx > 2500;
+  setConn(stale ? "warn" : "ok", stale ? "수신 지연" : "연결됨");
+}, 500);
+
+/* ---------- 메시지 처리 ---------- */
+function onMap(m) {
+  map = m; layers.runs = null; layers.cells = null; layers.cellsKey = "";
+  truthOcc = new Uint8Array(m.width * m.height);
+  for (const [cx, cy, len] of m.occupied_runs) for (let i = 0; i < len; i++) truthOcc[cy * m.width + cx + i] = 1;
+  $("empty").style.display = "none";
+  log("info", `지도 수신 ${m.width}×${m.height}칸, ${(m.resolution_m * 100).toFixed(0)}cm/칸`);
+  $("gx").max = (m.width * m.resolution_m).toFixed(2); $("gy").max = (m.height * m.resolution_m).toFixed(2);
+  resize();
+}
+
+function onStatus(s) {
+  const p = status; status = s;
+  detectEvents(p, s);
+  render(s); dirty = true;
+}
+
+function detectEvents(p, s) {
+  if (!p || p.source !== s.source) log("info", "소스: " + (s.source === "real" ? "실제 로봇" : "시뮬레이터"));
+  const name = k => (STATES[k] || [k])[0];
+  if (!p || p.state !== s.state) {
+    const lvl = (STATES[s.state] || [0, "muted"])[1];
+    let text = p ? `${name(p.state)} → ${name(s.state)}` : `상태 ${name(s.state)}`;
+    if (s.state === "FAILED") text += ` (${REASONS[s.reason] || s.reason || "원인 불명"})`;
+    log(lvl === "muted" ? "info" : lvl, text);
+    timeline.push({ wall: Date.now(), state: s.state });
+  }
+  if (s.goal && (!p || !p.goal || p.goal[0] !== s.goal[0] || p.goal[1] !== s.goal[1])) log("info", `목적지 (${s.goal[0].toFixed(2)}, ${s.goal[1].toFixed(2)})`);
+  if (p && s.replans > p.replans) log("warn", `재계획 ${s.replans}회째`);
+  const n0 = p ? (p.obstacles || []).length : 0, n1 = (s.obstacles || []).length;
+  if (p && n1 > n0) { const o = s.obstacles[n1 - 1]; log("warn", `장애물 감지 (${o.x.toFixed(2)}, ${o.y.toFixed(2)}) · 기억 중 ${n1}개`); }
+  const c0 = p && p.truth ? p.truth.collisions : 0, c1 = s.truth ? s.truth.collisions : 0;
+  if (p && c1 > c0) log("bad", `충돌 발생 (누적 ${c1})`);
+  if (s.phase && (!p || p.phase !== s.phase)) log("info", { wait: "스캔 대기", scan: "스캔 시작", nav: "스캔 완료 · 주행 모드" }[s.phase] || s.phase);
+  if (s.scan && p && p.scan && s.scan.station !== p.scan.station && s.phase === "scan") log("info", `스테이션 ${s.scan.station}/${s.scan.stations} 완료`);
+}
+
+const fmt = (v, d = 2) => (v === null || v === undefined) ? "—" : v.toFixed(d);
+function render(s) {
+  const real = s.source === "real";
+  $("src").textContent = real ? "REAL · 실제 로봇" : "SIM · 시뮬레이터";
+  $("src").dataset.k = real ? "bad" : "ok";
+  $("realBanner").style.display = real ? "block" : "none";
+  $("lTruth").style.display = $("kErr").style.display = $("kCol").style.display = real ? "none" : "";
+  $("lRef").style.display = s.scan ? "" : "none";
+
+  const st = STATES[s.state] || [s.state, "muted"];
+  $("statePill").textContent = st[0]; $("statePill").dataset.k = st[1];
+  $("reason").textContent = s.reason ? (REASONS[s.reason] || s.reason) : "";
+  $("pose").textContent = s.pose ? `${fmt(s.pose.x)}, ${fmt(s.pose.y)}` : "위치 미확정";
+  $("yaw").textContent = s.pose ? `${(s.pose.yaw * 180 / Math.PI).toFixed(0)}°` : "—";
+  $("goal").textContent = s.goal ? `${fmt(s.goal[0])}, ${fmt(s.goal[1])}` : "—";
+  $("dist").textContent = (s.goal && s.pose) ? `${Math.hypot(s.goal[0] - s.pose.x, s.goal[1] - s.pose.y).toFixed(2)} m` : "—";
+  pred = predict(s.path, s.pose);
+  $("eta").textContent = pred ? fmtDur(pred.eta) : "—";
+  $("plen").textContent = pred ? pred.total.toFixed(2) + " m" : "—";
+  $("replans").textContent = s.replans;
+  $("obsN").textContent = (s.obstacles || []).length;
+  if (s.truth && s.pose) $("poseErr").textContent = `${(Math.hypot(s.truth.pose.x - s.pose.x, s.truth.pose.y - s.pose.y) * 100).toFixed(1)} cm`; else $("poseErr").textContent = "—";
+  $("collisions").textContent = s.truth ? s.truth.collisions : "—";
+
+  const scan = !!s.scan;
+  $("scanCard").hidden = !scan && !s.sonars;
+  $("phase").hidden = !s.phase;
+  if (s.phase) { $("phase").textContent = { wait: "스캔 대기", scan: "스캔 중", nav: "주행 모드" }[s.phase]; $("phase").dataset.k = { wait: "muted", scan: "warn", nav: "ok" }[s.phase]; }
+  $("speedRow").hidden = !scan;
+  if (scan) {
+    const total = s.scan.stations || 0, done = s.phase === "nav" ? total : s.scan.station;
+    $("station").textContent = s.phase === "nav" ? `완료 (${total}곳)` : `${s.scan.station} / ${total} 완료`;
+    $("stProg").style.width = total ? (100 * done / total) + "%" : "0";
+    $("readings").textContent = s.scan.readings;
+    let known = 0, occ = 0; for (const ch of s.scan.cells) { if (ch !== "2") known++; if (ch === "1") occ++; }
+    $("coverage").textContent = `${(100 * known / s.scan.cells.length).toFixed(1)}% · 장애물 ${occ}칸`;
+    // 스캔 완료 예상: 스테이션 하나에 걸린 실제(벽시계) 시간의 평균으로 남은 개수를 곱한다
+    if (s.phase !== "scan") { lastStation = -1; stationWalls = []; }
+    else if (s.scan.station !== lastStation) { lastStation = s.scan.station; stationWalls.push(Date.now()); }
+    if (s.phase === "nav") $("scanEta").textContent = "완료";
+    else if (s.phase === "scan" && stationWalls.length >= 3) {
+      // 스테이션마다 걸리는 시간이 크게 다르다(이웃한 스테이션은 금방, 멀리 돌아가면 오래). 점 추정은 빗나가므로
+      // 지금까지 관측한 스테이션당 최단~최장 시간으로 범위를 보여준다.
+      const d = []; for (let i = 1; i < stationWalls.length; i++) d.push((stationWalls[i] - stationWalls[i - 1]) / 1000);
+      const rem = Math.max(0, total - s.scan.station);
+      const mean = d.reduce((a, b) => a + b, 0) / d.length;
+      $("scanEta").textContent = `${rem}곳 · 곳당 평균 ${mean.toFixed(0)}초 (${Math.min(...d).toFixed(0)}~${Math.max(...d).toFixed(0)}초) — 시간 예측은 편차가 커서 생략`;
+    } else $("scanEta").textContent = s.phase === "scan" ? "계산 중…" : "—";
+    // 정답 지도 일치도: 정밀 = 내가 장애물이라 한 칸 중 실제 장애물 비율, 재현 = 실제 장애물 중 찾아낸 비율
+    if (truthOcc && truthOcc.length === s.scan.cells.length) {
+      // 한두 칸(±TOL, 5cm/칸) 어긋남은 정답으로 본다. 칸 단위 완전 일치로 비교하면 센서 빔 폭만으로도 점수가 크게 깎인다.
+      const W = map.width, H = map.height, TOL = 2, built = new Uint8Array(W * H);
+      for (let i = 0; i < built.length; i++) built[i] = s.scan.cells.charCodeAt(i) === 49 ? 1 : 0;
+      if (!truthOcc.near) truthOcc.near = dilate(truthOcc, W, H, TOL);
+      const bNear = dilate(built, W, H, TOL);
+      let tp = 0, fp = 0, tr = 0, fn = 0;
+      for (let i = 0; i < built.length; i++) {
+        if (built[i]) { if (truthOcc.near[i]) tp++; else fp++; }
+        if (truthOcc[i]) { tr++; if (!bNear[i]) fn++; }
+      }
+      $("match").textContent = `정밀 ${tp + fp ? (100 * tp / (tp + fp)).toFixed(0) : "—"}% · 재현 ${tr ? (100 * (tr - fn) / tr).toFixed(0) : "—"}% (±${TOL * map.resolution_m * 100}cm 허용)`;
+    }
+  }
+  if (s.sonars) {
+    const box = $("sonars");
+    if (box.children.length !== s.sonars.length) box.innerHTML = s.sonars.map(o => `<div class="sonar" style="--c:var(--s-${o.name})"><b>${SONAR_LABEL[o.name] || o.name}</b><span id="sn-${o.name}">—</span><div class="bar"><i id="sb-${o.name}"></i></div></div>`).join("");
+    for (const o of s.sonars) {
+      const t = $("sn-" + o.name), b = $("sb-" + o.name); if (!t) continue;
+      t.textContent = o.d === null ? "에코 없음" : o.d.toFixed(2) + " m";
+      b.style.width = o.d === null ? "0" : Math.max(2, 100 * (1 - Math.min(o.d, MAX_RANGE) / MAX_RANGE)) + "%";
+    }
+  }
+  updateButtons();
+  const canClick = !!map && connected && s.phase !== "scan" && s.phase !== "wait";
+  $("map").dataset.click = canClick ? "1" : "0";
+  $("hint").textContent = s.phase === "scan" ? "스캔이 끝나면 목적지를 지정할 수 있어요" : s.phase === "wait" ? "스캔 시작 대기 중" : "지도를 눌러 목적지를 지정합니다";
+}
+
+function updateButtons() {
+  const scanning = status && (status.phase === "scan" || status.phase === "wait");
+  $("go").disabled = !connected || !map || !!scanning;
+  $("cancel").disabled = !connected;
+}
+
+/* ---------- 지도 렌더링 ---------- */
+const cv = $("map"), ctx = cv.getContext("2d");
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+  view.w = r.width; view.h = r.height;
+  if (map) {
+    const mw = map.width * map.resolution_m, mh = map.height * map.resolution_m, pad = 14;
+    view.s = Math.max(1, Math.min((r.width - 2 * pad) / mw, (r.height - 2 * pad) / mh));
+    view.ox = (r.width - mw * view.s) / 2; view.oy = (r.height - mh * view.s) / 2;
+  }
+  dirty = true;
+}
+new ResizeObserver(resize).observe($("mapWrap"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { layers.runs = layers.cells = null; layers.cellsKey = ""; dirty = true; });
+
+const toX = x => view.ox + (x - map.origin_xy_m[0]) * view.s;
+const toY = y => view.oy + (map.height * map.resolution_m - (y - map.origin_xy_m[1])) * view.s;
+function toWorld(px, py) {
+  return [(px - view.ox) / view.s + map.origin_xy_m[0], map.height * map.resolution_m - (py - view.oy) / view.s + map.origin_xy_m[1]];
+}
+function hex(c) { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(c); return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [128, 128, 128]; }
+
+function buildRuns() {
+  const W = map.width, H = map.height, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"), img = g.createImageData(W, H), occ = hex(css("--map-occ"));
+  for (const [cx, cy, len] of map.occupied_runs) for (let i = 0; i < len; i++) {
+    const k = ((H - 1 - cy) * W + cx + i) * 4; img.data[k] = occ[0]; img.data[k + 1] = occ[1]; img.data[k + 2] = occ[2]; img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return c;
+}
+function buildCells(cells) {
+  const W = map.width, H = map.height, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"), img = g.createImageData(W, H);
+  const col = [hex(css("--map-free")), hex(css("--map-occ")), hex(css("--map-unk"))];
+  for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
+    const v = col[+cells[cy * W + cx]] || col[2], k = ((H - 1 - cy) * W + cx) * 4;
+    img.data[k] = v[0]; img.data[k + 1] = v[1]; img.data[k + 2] = v[2]; img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return c;
+}
+
+function line(pts, color, width, dash) {
+  if (!pts || pts.length < 2) return;
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(toX(p[0]), toY(p[1])) : ctx.moveTo(toX(p[0]), toY(p[1])));
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+}
+function circle(x, y, r, fill, stroke, dash) {
+  ctx.beginPath(); ctx.arc(toX(x), toY(y), Math.max(3, r * view.s), 0, 7);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); }
+}
+function robot(pose, color, ghost) {
+  const px = toX(pose.x), py = toY(pose.y), r = Math.max(9, 0.12 * view.s), a = -pose.yaw;
+  ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.globalAlpha = ghost ? 0.55 : 1;
+  ctx.beginPath(); ctx.moveTo(r * 1.35, 0); ctx.lineTo(-r * 0.9, r * 0.8); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r * 0.9, -r * 0.8); ctx.closePath();
+  if (ghost) { ctx.setLineDash([4, 3]); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke(); }
+  else { ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke(); }
+  ctx.restore();
+}
+
+function draw() {
+  ctx.setTransform(canvasScale(), 0, 0, canvasScale(), 0, 0);
+  ctx.clearRect(0, 0, view.w, view.h);
+  if (!map) return;
+  const s = status, W = map.width * map.resolution_m, H = map.height * map.resolution_m;
+  const themeKey = css("--map-occ") + css("--map-free");
+  if (layers.themeKey !== themeKey) { layers.themeKey = themeKey; layers.runs = layers.cells = null; layers.cellsKey = ""; }
+  ctx.imageSmoothingEnabled = false;
+  const hasScan = s && s.scan && s.scan.cells && s.scan.cells.length === map.width * map.height;
+  const dx = toX(map.origin_xy_m[0]), dy = toY(map.origin_xy_m[1] + H), dw = W * view.s, dh = H * view.s;
+  if (hasScan) {
+    if (layers.cellsKey !== s.scan.cells) { layers.cells = buildCells(s.scan.cells); layers.cellsKey = s.scan.cells; }
+    ctx.drawImage(layers.cells, dx, dy, dw, dh);
+    if ($("tRef").checked) { if (!layers.runs) layers.runs = buildRuns(); ctx.globalAlpha = 0.28; ctx.drawImage(layers.runs, dx, dy, dw, dh); ctx.globalAlpha = 1; }
+  } else {
+    ctx.fillStyle = css("--map-free"); ctx.fillRect(dx, dy, dw, dh);
+    if (!layers.runs) layers.runs = buildRuns();
+    ctx.drawImage(layers.runs, dx, dy, dw, dh);
+  }
+  // 1m 격자 + 눈금
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1; ctx.fillStyle = css("--muted"); ctx.font = "11px system-ui";
+  for (let x = Math.ceil(map.origin_xy_m[0]); x <= map.origin_xy_m[0] + W; x++) { ctx.beginPath(); ctx.moveTo(toX(x), dy); ctx.lineTo(toX(x), dy + dh); ctx.stroke(); ctx.fillText(x + "m", toX(x) + 2, dy + dh + 11); }
+  for (let y = Math.ceil(map.origin_xy_m[1]); y <= map.origin_xy_m[1] + H; y++) { ctx.beginPath(); ctx.moveTo(dx, toY(y)); ctx.lineTo(dx + dw, toY(y)); ctx.stroke(); ctx.fillText(y + "m", dx + 2, toY(y) - 2); }
+  ctx.strokeStyle = css("--muted"); ctx.strokeRect(dx, dy, dw, dh);
+  if (!s) return;
+
+  if (s.stations && s.scan && s.phase !== "wait") {
+    const cur = s.phase === "nav" ? s.stations.length + 1 : s.scan.station + 1;   // scan.station은 '완료한 개수'. 현재 향하는 번호는 +1
+    if (s.phase === "scan" && s.pose && $("tPred").checked) {                  // 남은 방문 순서(직선 표시, 실제 경로 아님)
+      line([[s.pose.x, s.pose.y]].concat(s.stations.slice(cur - 1)), css("--accent"), 1.5, [2, 5]);
+    }
+    s.stations.forEach(([x, y], i) => {
+      const n = i + 1, done = n < cur, now = n === cur, px = toX(x), py = toY(y), r = Math.max(8, 0.07 * view.s);
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 7);
+      ctx.fillStyle = done ? css("--muted") : now ? css("--accent") : "transparent"; ctx.globalAlpha = done ? 0.5 : 1; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = now ? css("--accent") : css("--muted"); ctx.lineWidth = now ? 2 : 1; ctx.setLineDash(done || now ? [] : [3, 3]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = (done || now) ? "#fff" : css("--muted"); ctx.font = "bold 10px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(n, px, py + 0.5); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+    });
+  }
+  if ($("tTrail").checked && s.trail) line(s.trail, css("--trail"), 2);
+  if ($("tPath").checked && s.path && s.path.length > 1) line(s.path, css("--plan"), 2.5, [7, 4]);
+  if ($("tPred").checked && pred) {            // 계획 경로를 따라갈 때의 예상 위치 (로봇 시간 기준)
+    HORIZONS.forEach((h, i) => {
+      if (h >= pred.eta) return;
+      const q = posAt(pred, h), px = toX(q.x), py = toY(q.y);
+      ctx.save(); ctx.globalAlpha = 0.85 - i * 0.2; ctx.translate(px, py); ctx.rotate(-q.yaw);
+      ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, 6); ctx.lineTo(-3, 0); ctx.lineTo(-6, -6); ctx.closePath();
+      ctx.strokeStyle = css("--accent"); ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = css("--accent"); ctx.font = "11px system-ui"; ctx.fillText(`+${h}초`, px + 10, py - 8);
+    });
+  }
+  if ($("tTruth").checked && s.truth) for (const o of s.truth.obstacles || []) circle(o.x, o.y, o.r, css("--real-obs"), css("--bad"), [3, 3]);
+  if ($("tObs").checked) for (const o of s.obstacles || []) circle(o.x, o.y, o.r, "rgba(234,88,12,.28)", css("--obs"));
+  if (s.goal) {
+    const gx = toX(s.goal[0]), gy = toY(s.goal[1]);
+    ctx.strokeStyle = css("--plan"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, 9, 0, 7); ctx.moveTo(gx - 14, gy); ctx.lineTo(gx + 14, gy); ctx.moveTo(gx, gy - 14); ctx.lineTo(gx, gy + 14); ctx.stroke();
+  }
+  const bp = (s.truth && s.truth.pose) || s.pose;
+  ctx.save(); ctx.beginPath(); ctx.rect(dx, dy, dw, dh); ctx.clip();   // 빔은 지도 안쪽만
+  if ($("tBeam").checked && s.sonars && bp) for (const o of s.sonars) {
+    const a = bp.yaw + o.angle * Math.PI / 180, len = o.d === null ? MAX_RANGE : o.d, c = css("--s-" + o.name) || "#888";
+    const sx = bp.x + Math.cos(a) * o.offset, sy = bp.y + Math.sin(a) * o.offset;
+    ctx.beginPath(); ctx.moveTo(toX(sx), toY(sy)); ctx.lineTo(toX(sx + Math.cos(a) * len), toY(sy + Math.sin(a) * len));
+    ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.globalAlpha = o.d === null ? 0.3 : 0.9; ctx.setLineDash(o.d === null ? [4, 4] : []); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (o.d !== null) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(toX(sx + Math.cos(a) * len), toY(sy + Math.sin(a) * len), 3.5, 0, 7); ctx.fill(); }
+  }
+  ctx.restore();
+  if ($("tTruth").checked && s.truth && s.truth.pose) robot(s.truth.pose, css("--truth"), true);
+  if (s.pose) robot(s.pose, css("--accent"), false);
+  if (hoverW) { ctx.strokeStyle = css("--muted"); ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(toX(hoverW[0]), toY(hoverW[1]), 6, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+}
+const canvasScale = () => cv.width / (view.w || 1);
+
+function drawTimeline() {
+  const c = $("timeline"), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(26 * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, 26);
+  const now = Date.now(), span = 120000, t0 = now - span;
+  while (timeline.length > 1 && timeline[1].wall < t0) timeline.shift();
+  for (let i = 0; i < timeline.length; i++) {
+    const a = Math.max(timeline[i].wall, t0), b = i + 1 < timeline.length ? timeline[i + 1].wall : now;
+    g.fillStyle = STATE_COLOR[(STATES[timeline[i].state] || [0, "muted"])[1]];
+    g.fillRect((a - t0) / span * r.width, 3, Math.max(1, (b - a) / span * r.width), 20);
+  }
+}
+setInterval(drawTimeline, 1000);
+
+(function loop() { if (dirty) { dirty = false; draw(); drawTimeline(); } requestAnimationFrame(loop); })();
+
+/* ---------- 입력 ---------- */
+cv.addEventListener("mousemove", e => {
+  if (!map) return; const r = cv.getBoundingClientRect(), w = toWorld(e.clientX - r.left, e.clientY - r.top);
+  const inside = w[0] >= map.origin_xy_m[0] && w[1] >= map.origin_xy_m[1] && w[0] <= map.origin_xy_m[0] + map.width * map.resolution_m && w[1] <= map.origin_xy_m[1] + map.height * map.resolution_m;
+  hoverW = inside ? w : null; dirty = true;
+  if (!inside) { $("hover").textContent = ""; return; }
+  const cx = Math.floor((w[0] - map.origin_xy_m[0]) / map.resolution_m), cy = Math.floor((w[1] - map.origin_xy_m[1]) / map.resolution_m);
+  let cell = "";
+  if (status && status.scan && status.scan.cells) cell = " · " + ["빈 칸", "장애물", "미확인"][+status.scan.cells[cy * map.width + cx]];
+  else if (map.occupied_runs) cell = "";
+  $("hover").textContent = `x ${w[0].toFixed(2)} m, y ${w[1].toFixed(2)} m${cell}`;
+});
+cv.addEventListener("mouseleave", () => { hoverW = null; $("hover").textContent = ""; dirty = true; });
+cv.addEventListener("click", e => {
+  if (cv.dataset.click !== "1" || !map) return;
+  const r = cv.getBoundingClientRect(), w = toWorld(e.clientX - r.left, e.clientY - r.top);
+  if (!hoverW) return;
+  sendGoal(w[0], w[1]);
+});
+
+function sendGoal(x, y) {
+  if (!isFinite(x) || !isFinite(y)) { toast("X, Y 좌표를 숫자로 입력하세요"); return; }
+  if (status && status.source === "real" && !confirm(`실제 로봇이 (${x.toFixed(2)}, ${y.toFixed(2)}) 로 움직입니다. 주변이 안전한가요?`)) return;
+  if (send({ type: "goal", x, y })) { log("info", `명령 전송: 이동 (${x.toFixed(2)}, ${y.toFixed(2)})`); $("gx").value = x.toFixed(2); $("gy").value = y.toFixed(2); }
+}
+$("go").addEventListener("click", () => sendGoal(parseFloat($("gx").value), parseFloat($("gy").value)));
+function doCancel() { if (send({ type: "cancel" })) log("warn", "명령 전송: 정지"); }
+$("cancel").addEventListener("click", doCancel);
+document.addEventListener("keydown", e => { if (e.key === "Escape") doCancel(); });
+$("speed").addEventListener("input", () => { const v = SPEEDS[+$("speed").value]; $("speedVal").textContent = v + "×"; send({ type: "speed", value: v }); });
+["tPath", "tTrail", "tObs", "tBeam", "tTruth", "tRef", "tPred"].forEach(id => $(id).addEventListener("change", () => dirty = true));
+$("clearLog").addEventListener("click", () => { logRows.length = 0; $("log").innerHTML = ""; $("logN").textContent = ""; });
+$("saveLog").addEventListener("click", () => {
+  const body = "시각,수준,내용\n" + logRows.slice().reverse().map(r => `${r.time},${r.level},"${r.text.replace(/"/g, '""')}"`).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + body], { type: "text/csv" })); a.download = "jetank-log-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv"; a.click();
+});
+
+/* ---------- 접속 대상 전환 ---------- */
+function openTargets() {
+  const sim = store("jetank.sim") || "127.0.0.1:8765", real = store("jetank.real") || "";
+  $("aSim").value = sim; $("aReal").value = real;
+  const cur = status ? status.source : "";
+  document.querySelectorAll(".target").forEach(t => t.classList.toggle("cur", t.dataset.t === cur));
+  $("dlg").showModal();
+}
+$("targetBtn").addEventListener("click", openTargets);
+$("dlgClose").addEventListener("click", () => $("dlg").close());
+document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => {
+  const kind = b.dataset.go, addr = $(kind === "sim" ? "aSim" : "aReal").value.trim();
+  if (!/^[\w.\-]+:\d{2,5}$/.test(addr)) { toast("주소는 host:포트 형식으로 입력하세요 (예: 192.168.0.42:8765)"); return; }
+  store("jetank." + kind, addr);
+  if (addr === location.host) { $("dlg").close(); try { socket.close(); } catch (e) {} return; }
+  location.href = "http://" + addr + "/";
+}));
+
+updateButtons();
+connect();
+</script>
+</body>
+</html>
